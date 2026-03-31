@@ -1,10 +1,7 @@
 import streamlit as st
 import anthropic
-import requests
-from bs4 import BeautifulSoup
+from datetime import datetime
 import json
-from datetime import datetime, timedelta
-import re
 
 # 페이지 설정
 st.set_page_config(
@@ -78,64 +75,77 @@ if "messages" not in st.session_state:
     st.session_state.messages = []
     st.session_state.real_estate_data = None
 
-# 부동산 데이터 크롤링 시뮬레이션 (실제 API 사용)
-def crawl_busan_real_estate(district: str, property_type: str = "apartment") -> dict:
-    """
-    부산 지역 부동산 정보 크롤링
-    (실제 배포 시 공공데이터포털 API 또는 실제 크롤링 구현)
-    """
-    
-    # 시뮬레이션 데이터 (실제 환경에서는 API/크롤링 사용)
-    busan_data = {
-        "해운대구": {
-            "apartment": [
-                {"name": "센텀파크", "price": 7500, "size": 84, "floor": 25, "date": "2024-01"},
-                {"name": "더샤르므", "price": 6200, "size": 74, "floor": 12, "date": "2024-01"},
-                {"name": "블루시티", "price": 5800, "size": 59, "floor": 8, "date": "2023-12"},
-            ],
-            "villa": [
-                {"name": "해운대빌라1", "price": 2500, "size": 35, "floor": 2, "date": "2024-01"},
-                {"name": "센텀빌라", "price": 3100, "size": 40, "floor": 3, "date": "2024-01"},
-            ],
-            "officetel": [
-                {"name": "센텀오피스텔", "price": 4200, "size": 45, "floor": 15, "date": "2024-01"},
-            ]
-        },
-        "강서구": {
-            "apartment": [
-                {"name": "녹산신시가지", "price": 3500, "size": 84, "floor": 10, "date": "2024-01"},
-                {"name": "신호국파크", "price": 4100, "size": 74, "floor": 7, "date": "2024-01"},
-                {"name": "대사관저", "price": 3200, "size": 59, "floor": 5, "date": "2023-12"},
-            ],
-            "villa": [
-                {"name": "강서빌라", "price": 1800, "size": 35, "floor": 2, "date": "2024-01"},
-            ],
-        },
-        "남구": {
-            "apartment": [
-                {"name": "수영아이파크", "price": 6800, "size": 84, "floor": 18, "date": "2024-01"},
-                {"name": "우동꼬르소", "price": 5900, "size": 74, "floor": 14, "date": "2024-01"},
-            ],
-        },
-        "부산진구": {
-            "apartment": [
-                {"name": "부산진역파크", "price": 4900, "size": 84, "floor": 11, "date": "2024-01"},
-                {"name": "중앙호텔렌시", "price": 5200, "size": 74, "floor": 9, "date": "2024-01"},
-            ],
-        },
-        "동래구": {
-            "apartment": [
-                {"name": "온천관광거리", "price": 4300, "size": 84, "floor": 8, "date": "2024-01"},
-                {"name": "영광한신", "price": 3900, "size": 59, "floor": 6, "date": "2023-12"},
-            ],
-        }
+# 부동산 데이터 (실제 DB 또는 API로 대체 가능)
+BUSAN_REAL_ESTATE_DATA = {
+    "해운대구": {
+        "apartment": [
+            {"name": "센텀파크", "price": 7500, "size": 84, "floor": 25, "date": "2024-01-15"},
+            {"name": "더샤르므", "price": 6200, "size": 74, "floor": 12, "date": "2024-01-10"},
+            {"name": "블루시티", "price": 5800, "size": 59, "floor": 8, "date": "2023-12-28"},
+            {"name": "센텀그린", "price": 7200, "size": 84, "floor": 18, "date": "2024-01-12"},
+            {"name": "해운대 럭스", "price": 8100, "size": 101, "floor": 30, "date": "2024-01-08"},
+        ],
+        "villa": [
+            {"name": "해운대빌라1", "price": 2500, "size": 35, "floor": 2, "date": "2024-01-14"},
+            {"name": "센텀빌라", "price": 3100, "size": 40, "floor": 3, "date": "2024-01-11"},
+        ],
+        "officetel": [
+            {"name": "센텀오피스텔", "price": 4200, "size": 45, "floor": 15, "date": "2024-01-09"},
+            {"name": "해운대 오피텔", "price": 3800, "size": 40, "floor": 10, "date": "2024-01-07"},
+        ]
+    },
+    "강서구": {
+        "apartment": [
+            {"name": "녹산신시가지", "price": 3500, "size": 84, "floor": 10, "date": "2024-01-13"},
+            {"name": "신호국파크", "price": 4100, "size": 74, "floor": 7, "date": "2024-01-11"},
+            {"name": "대사관저", "price": 3200, "size": 59, "floor": 5, "date": "2023-12-25"},
+            {"name": "녹산동 대형평", "price": 3800, "size": 84, "floor": 12, "date": "2024-01-10"},
+        ],
+        "villa": [
+            {"name": "강서빌라", "price": 1800, "size": 35, "floor": 2, "date": "2024-01-12"},
+            {"name": "신호빌라", "price": 2200, "size": 38, "floor": 2, "date": "2024-01-09"},
+        ],
+    },
+    "남구": {
+        "apartment": [
+            {"name": "수영아이파크", "price": 6800, "size": 84, "floor": 18, "date": "2024-01-14"},
+            {"name": "우동꼬르소", "price": 5900, "size": 74, "floor": 14, "date": "2024-01-12"},
+            {"name": "남구 명품", "price": 6200, "size": 84, "floor": 16, "date": "2024-01-10"},
+        ],
+        "villa": [
+            {"name": "수영빌라", "price": 2800, "size": 36, "floor": 2, "date": "2024-01-11"},
+        ],
+    },
+    "부산진구": {
+        "apartment": [
+            {"name": "부산진역파크", "price": 4900, "size": 84, "floor": 11, "date": "2024-01-13"},
+            {"name": "중앙호텔렌시", "price": 5200, "size": 74, "floor": 9, "date": "2024-01-11"},
+            {"name": "진구 우이홈", "price": 4500, "size": 59, "floor": 6, "date": "2024-01-09"},
+        ],
+        "officetel": [
+            {"name": "부산진 오피텔", "price": 3200, "size": 35, "floor": 8, "date": "2024-01-10"},
+        ],
+    },
+    "동래구": {
+        "apartment": [
+            {"name": "온천관광거리", "price": 4300, "size": 84, "floor": 8, "date": "2024-01-12"},
+            {"name": "영광한신", "price": 3900, "size": 59, "floor": 6, "date": "2023-12-20"},
+            {"name": "온천 명가", "price": 4100, "size": 74, "floor": 7, "date": "2024-01-08"},
+        ],
+        "villa": [
+            {"name": "온천빌라", "price": 2000, "size": 33, "floor": 2, "date": "2024-01-10"},
+        ],
     }
+}
+
+def crawl_busan_real_estate(district: str, property_type: str = "apartment") -> dict:
+    """부산 지역 부동산 정보 조회"""
     
-    data = busan_data.get(district, {}).get(property_type, [])
+    data = BUSAN_REAL_ESTATE_DATA.get(district, {}).get(property_type, [])
     
     return {
         "district": district,
-        "property_type": property_type,
+        "property_type": {"apartment": "아파트", "villa": "빌라/다세대", "officetel": "오피스텔"}[property_type],
         "listings": data,
         "count": len(data),
         "avg_price": sum([p["price"] for p in data]) / len(data) if data else 0,
@@ -149,23 +159,27 @@ def analyze_market(data: dict) -> str:
     
     listings = data["listings"]
     prices = [p["price"] for p in listings]
+    sizes = [p["size"] for p in listings]
+    
+    avg_price_per_size = data["avg_price"] / (sum(sizes) / len(sizes)) if sizes else 0
     
     analysis = f"""
-    📊 **{data['district']} - {data['property_type']} 시장 분석 리포트**
-    
-    조회 시간: {data['crawl_date']}
-    매물 수: {data['count']}개
-    
-    💰 **가격 현황**
-    - 평균 가격: {data['avg_price']:.0f}만원
-    - 최고가: {max(prices):.0f}만원
-    - 최저가: {min(prices):.0f}만원
-    - 가격대: {max(prices) - min(prices):.0f}만원
-    
-    🏢 **매물 특징**
-    - 평균 면적: {sum([p['size'] for p in listings]) / len(listings):.1f}㎡
-    - 평균 층수: {sum([p['floor'] for p in listings]) / len(listings):.1f}층
-    """
+**📊 {data['district']} - {data['property_type']} 시장 분석**
+
+조회시간: {data['crawl_date']}  
+매물 수: {data['count']}개
+
+**💰 가격 현황**
+- 평균 가격: {data['avg_price']:.0f}만원
+- 최고가: {max(prices):.0f}만원
+- 최저가: {min(prices):.0f}만원
+- 가격대폭: {max(prices) - min(prices):.0f}만원
+- 평당 가격: {avg_price_per_size:.1f}만원/㎡
+
+**🏢 매물 특징**
+- 평균 면적: {sum(sizes) / len(sizes):.1f}㎡
+- 평균 층수: {sum([p['floor'] for p in listings]) / len(listings):.1f}층
+"""
     
     return analysis
 
@@ -189,7 +203,6 @@ def find_good_deals(data: dict, threshold_percent: float = 15) -> list:
     
     return sorted(good_deals, key=lambda x: x["discount"], reverse=True)
 
-# Claude AI와 상담
 def chat_with_expert(user_message: str, api_key: str, context: str = "") -> str:
     """Claude AI 전문가 상담"""
     
@@ -211,7 +224,8 @@ def chat_with_expert(user_message: str, api_key: str, context: str = "") -> str:
 - 구체적인 수치와 데이터로 설명
 - 위험 요소도 함께 언급
 - 최신 부산 부동산 시장 동향 반영
-- 긍정적이고 전문적인 톤 유지"""
+- 긍정적이고 전문적인 톤 유지
+- 한국어로 정확하게 답변"""
         
         full_context = f"{context}\n\n사용자 질문: {user_message}" if context else user_message
         
@@ -226,6 +240,8 @@ def chat_with_expert(user_message: str, api_key: str, context: str = "") -> str:
         
         return response.content[0].text
     
+    except anthropic.APIError as e:
+        return f"❌ API 오류: {str(e)}"
     except Exception as e:
         return f"❌ 오류 발생: {str(e)}"
 
@@ -237,7 +253,7 @@ with col2:
     
     district = st.selectbox(
         "지역 선택",
-        ["해운대구", "강서구", "남구", "부산진구", "동래구", "기타"],
+        ["해운대구", "강서구", "남구", "부산진구", "동래구"],
         key="district_select"
     )
     
@@ -265,18 +281,26 @@ if st.session_state.real_estate_data:
         if good_deals:
             st.markdown("### 🚀 급매/저가 매물")
             for deal in good_deals[:5]:
-                col_a, col_b = st.columns([2, 1])
+                col_a, col_b = st.columns([3, 1])
                 with col_a:
                     st.markdown(f"""
-                    **{deal['name']}**
-                    - 가격: {deal['price']}만원 | 면적: {deal['size']}㎡ | 층수: {deal['floor']}층
-                    - 거래일: {deal['date']}
+                    **{deal['name']}**  
+                    {deal['price']}만원 | {deal['size']}㎡ | {deal['floor']}층 | {deal['date']}
                     """)
                 with col_b:
                     if deal['recommended']:
-                        st.info(f"⭐ -{deal['discount']:.1f}%")
+                        st.success(f"⭐ -{deal['discount']:.1f}%")
                     else:
                         st.warning(f"🔔 -{deal['discount']:.1f}%")
+        
+        # 매물 목록
+        if st.session_state.real_estate_data["listings"]:
+            st.markdown("### 📋 전체 매물")
+            for listing in st.session_state.real_estate_data["listings"]:
+                st.markdown(f"""
+                **{listing['name']}** | {listing['price']}만원  
+                면적: {listing['size']}㎡ | 층수: {listing['floor']}층 | 거래일: {listing['date']}
+                """)
 
 # 채팅 인터페이스
 st.markdown("---")
@@ -303,8 +327,7 @@ if user_input:
     # 컨텍스트 생성
     context_text = ""
     if st.session_state.real_estate_data:
-        context_text = f"현재 조회 중인 지역: {st.session_state.real_estate_data['district']}\n"
-        context_text += analyze_market(st.session_state.real_estate_data)
+        context_text = analyze_market(st.session_state.real_estate_data)
     
     # AI 응답 생성
     with st.spinner("AI 분석 중..."):
@@ -324,6 +347,6 @@ st.markdown("---")
 st.markdown("""
 <div style="text-align: center; color: #888; font-size: 0.9em;">
     <p>💡 본 서비스는 참고용이며, 실제 투자 결정은 전문가 상담 후 진행하시기 바랍니다.</p>
-    <p>© 2024 부산 부동산 전문가 AI | Powered by Claude AI</p>
+    <p>© 2024 부산 부동산 전문가 AI | Powered by Claude Haiku</p>
 </div>
 """, unsafe_allow_html=True)
